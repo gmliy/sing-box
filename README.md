@@ -8,12 +8,12 @@
 
 - **主力协议全家桶**：同时部署 `VLESS-Reality (XTLS-Vision)` + `Hysteria2` + `AnyTLS (连接池复用)` + `TUIC v5 (0-RTT)` + 可选 `Telegram SOCKS5`。
 - **交互式零门槛证书申请**：支持 **Cloudflare DNS API 自动申请与续期**（推荐，无需 80/443 端口）、**HTTP 80 端口自动申请**（兼容 Nginx 共存或空闲 80 端口，支持阿里云/腾讯云/Namecheap 等任意域名商）、**复用/指定本机已有证书**，或**免证书仅运行 Reality**。
-- **自动中文地区命名 & 双栈晚高峰避堵**：自动识别服务器所在国家与城市生成中文节点名（如 `澳大利亚-悉尼-VLESS-Reality`），若服务器与域名配置了 IPv6，自动额外生成 `-IPv6` 独立节点并纳入 `auto-tcp` / `auto` 并发测速，晚高峰自动挑最快、零丢包的线路。
-- **速度快、不卡顿、SSH 不掉线**：
+- **自动中文地区命名 & 双栈切网防卡顿**：自动识别服务器所在国家与城市生成中文节点名（如 `澳大利亚-悉尼-VLESS-Reality`）；若服务器存在 IPv6，自动生成 `-IPv6` 节点并隔离至独立 `ipv6` / `IPv6` 分组（不进入默认自动测速组，避免 5G 与纯 IPv4 Wi-Fi 切换卡顿）；通用 Base64 订阅默认仅导出 IPv4 主力节点，可用 `dcx ipv6 on/off` 一键开关。
+- **速度快、不卡顿、SSH 不掉线、协议分工明确**：
   - 自动配置内核 `BBR` + 多队列硬件网卡 `fq` 调度 + `tcp_base_mss=1300`（防止晚高峰丢包误砍包长）+ `8 MiB` QUIC 缓冲；
-  - 双端 `45s~60s` 短周期 TCP Keepalive 穿透国内运营商 4G/5G/光猫 NAT，彻底消灭看网页停顿后再点的“假死”；
-  - 后台每 `2m` 自动切换更快协议时**不断存量连接（`interrupt_exist_connections: false`）**，SSH 终端与大文件传输稳如磐石；
-  - 默认拦截国外网站 QUIC（`UDP 443`），强制 YouTube / Cloudflare 无感回退 HTTP/2 并触发 `Vision` 零拷贝加速。
+  - 客户端所有 TCP 出站默认启用 `30s / 15s` 短周期 TCP Keepalive 穿透运营商 NAT，并新增独立 `ssh` / `SSH` 策略组（固定 IPv4 `VLESS-Reality` 节点，匹配 TCP 22 及可选 `SBX_SSH_PORTS`），彻底消灭 SSH 假死与掉线；
+  - 自动测速组 `auto-tcp` / `auto` / `auto-udp` 采用 `5m` 间隔、`150ms` 容差且**不断存量连接（`interrupt_exist_connections: false`）**；日常网页与 AI 走 `auto-tcp`，流媒体（`media` / `Media`）优先走 `auto-udp`（Hysteria2 / TUIC）；
+  - 默认拦截国外网站 QUIC（`UDP 443`），强制网页与 Cloudflare 无感回退 HTTP/2 并触发 `Vision` 零拷贝加速。
 - **开箱即用三端 HTTPS 订阅服务**：内置轻量双栈只读 HTTPS 订阅服务，一键导入 `sing-box`、`Clash / Mihomo`、`Shadowrocket / v2rayN`。
 
 ---
@@ -117,6 +117,9 @@ dcx qr                  # 查看订阅信息并打印终端二维码
 dcx socks off           # 一键关闭 SOCKS5 代理端口并立即生效
 dcx socks on            # 一键开启 SOCKS5 代理端口并自动打印 Telegram 链接
 dcx socks               # 查看当前 SOCKS5 开启/关闭状态
+dcx ipv6 on             # 一键开启通用 Base64 订阅附带 -IPv6 节点（小火箭等客户端）
+dcx ipv6 off            # 一键关闭通用 Base64 订阅附带 -IPv6 节点（默认仅导出 IPv4）
+dcx ipv6                # 查看当前通用订阅 IPv6 节点导出状态
 dcx add alice           # 新增一个独立用户 alice (生成独立密码/UUID/专属订阅Token，支持多设备隔离)
 dcx show alice --qr     # 单独查看用户 alice 的订阅与二维码
 dcx list                # 列出所有用户状态
@@ -129,6 +132,14 @@ dcx check               # 校验客户端与服务端配置合法性
 dcx update              # 检查并安全升级官方最新稳定版 sing-box (失败自动回滚)
 dcx uninstall           # 自动备份并安全卸载清理 sing-box 服务
 ```
+
+### 已有服务器拉取仓库最新脚本与订阅配置
+如果另一台服务器之前已经安装过本套件，只需运行以下一行命令即可无损拉取最新脚本、更新 `dcx` 命令并重新生成全部客户端订阅（**不会改动原有证书、端口、UUID 或订阅 Token**）：
+
+```bash
+cd /root/sing-box && git pull --ff-only && sudo install -m 755 templates/dcx.sh /usr/local/bin/dcx && sudo dcx regen
+```
+*(执行完后，客户端手动刷新一次订阅即可生效；如需同时升级 `sing-box` 内核版本，再执行 `dcx update`。)*
 
 ### 无人值守（非交互）一键安装示例
 若在自动化脚本中部署，可直接通过环境变量传入域名与 Cloudflare Token 并加上 `--non-interactive`：
