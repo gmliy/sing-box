@@ -1,0 +1,33 @@
+[Unit]
+Description=sing-box service
+Documentation=https://sing-box.sagernet.org/
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sing-box
+Group=sing-box
+ExecStartPre=/opt/sing-box/sing-box check -c /etc/sing-box/config.json
+ExecStart=/opt/sing-box/sing-box run -c /etc/sing-box/config.json
+# Note: SIGHUP triggers a full sing-box Box reload (existing connections will drop)
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=1048576
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadOnlyPaths=/etc/sing-box/config.json /etc/sing-box/certs
+
+[Install]
+WantedBy=multi-user.target

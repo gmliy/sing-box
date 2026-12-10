@@ -1,0 +1,14 @@
+# Generated local deployment & test reports (may contain server IP / domain)
+SING_BOX_DEPLOYMENT_REPORT.md
+TEST_REPORT.md
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+
+# Local env / secrets / backups if placed inside repo
+*.env
+*.bak
+*.log
+*.tar.gz
+*.sha256

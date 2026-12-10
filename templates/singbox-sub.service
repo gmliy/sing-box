@@ -1,0 +1,30 @@
+[Unit]
+Description=sing-box read-only HTTPS subscription service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sing-box
+Group=sing-box
+EnvironmentFile=-/etc/sing-box/deploy.env
+ExecStart=/opt/sing-box/sub-server.py --bind :: --port ${SBX_SUB_PORT} --cert /etc/sing-box/certs/fullchain.pem --key /etc/sing-box/certs/privkey.pem --root /var/lib/sing-box-sub
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=65535
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadOnlyPaths=/var/lib/sing-box-sub /etc/sing-box/certs
+
+[Install]
+WantedBy=multi-user.target
