@@ -29,7 +29,7 @@ case "${1:-show}" in
   health)
     exec bash "${SBX_REPO_DIR}/health-check.sh"
     ;;
-  add|list|revoke|delete|regen|check)
+  add|list|revoke|delete|regen|check|socks|socks5)
     exec bash "${SBX_REPO_DIR}/clients.sh" "$@"
     ;;
   update)
@@ -45,6 +45,9 @@ case "${1:-show}" in
 用法: dcx [命令]   (全局快捷命令，在服务器任意目录下均可直接运行)
   dcx                 一键查看所有订阅链接、单节点链接与配置文件导入目录
   dcx qr [用户名]     查看订阅信息并在终端打印节点二维码
+  dcx socks on        一键开启 SOCKS5 入站并打印 Telegram 代理链接
+  dcx socks off       一键关闭 SOCKS5 入站并停止监听端口
+  dcx socks           查看当前 SOCKS5 开启/关闭状态
   dcx status          查看 sing-box 与订阅服务运行状态及端口监听
   dcx health          运行全量健康自检
   dcx check           校验客户端配置与服务端配置合法性

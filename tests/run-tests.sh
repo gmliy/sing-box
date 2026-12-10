@@ -359,6 +359,10 @@ assert_true "dcx help works from /tmp outside repo dir" bash -c "cd /tmp && SBX_
 assert_true "dcx show works from /tmp with isolated state" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' SBX_STATE_FILE='${STATE_TEST}' SBX_CLIENTS_DIR='${CLIENTS_TEST}' SBX_SUB_DIR='${SUB_TEST}' SBX_DEPLOY_ENV='${DC_WORK}/deploy.env' bash '${ROOT_DIR}/templates/dcx.sh' | grep -q '一键导入订阅链接'"
 assert_true "dcx list works from /tmp with isolated state" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' SBX_STATE_FILE='${STATE_TEST}' SBX_DEPLOY_ENV='${DC_WORK}/deploy.env' bash '${ROOT_DIR}/templates/dcx.sh' list | grep -q 'alice'"
 
+SOCKS_CFG_TEST="${DC_WORK}/socks-config.json"
+assert_true "dcx socks off disables socks5-in and removes telegram-socks5.txt" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' SBX_CORE_BIN=/nonexistent SBX_ETC_DIR='${DC_WORK}' SBX_DEPLOY_ENV='${DC_WORK}/deploy.env' SBX_STATE_FILE='${STATE_TEST}' SBX_CONFIG_FILE='${SOCKS_CFG_TEST}' SBX_CLIENTS_DIR='${CLIENTS_TEST}' SBX_SUB_DIR='${SUB_TEST}' SBX_CERTS_DIR='${SBX_CERTS_DIR}' bash '${ROOT_DIR}/templates/dcx.sh' socks off >/dev/null && ! test -f '${CLIENTS_TEST}/alice/telegram-socks5.txt' && test \"\$(jq '[.inbounds[] | select(.type==\"socks\")] | length' '${SOCKS_CFG_TEST}')\" = '0'"
+assert_true "dcx socks on re-enables socks5-in and restores telegram-socks5.txt" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' SBX_CORE_BIN=/nonexistent SBX_ETC_DIR='${DC_WORK}' SBX_DEPLOY_ENV='${DC_WORK}/deploy.env' SBX_STATE_FILE='${STATE_TEST}' SBX_CONFIG_FILE='${SOCKS_CFG_TEST}' SBX_CLIENTS_DIR='${CLIENTS_TEST}' SBX_SUB_DIR='${SUB_TEST}' SBX_CERTS_DIR='${SBX_CERTS_DIR}' bash '${ROOT_DIR}/templates/dcx.sh' socks on >/dev/null && test -f '${CLIENTS_TEST}/alice/telegram-socks5.txt' && test \"\$(jq '[.inbounds[] | select(.type==\"socks\")] | length' '${SOCKS_CFG_TEST}')\" = '1'"
+
 echo "=== Summary: PASS=$PASS_CNT FAIL=$FAIL_CNT ==="
 if (( FAIL_CNT > 0 )); then
   exit 1

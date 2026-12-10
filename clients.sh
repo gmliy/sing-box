@@ -19,6 +19,7 @@ Commands:
   revoke <name>       吊销指定客户端 (保留记录，立即失效连接与订阅)
   delete <name>       永久删除指定客户端记录及文件
   regen               重新生成服务端配置与所有活跃用户的三端订阅文件
+  socks [on|off]      一键开启 / 关闭 SOCKS5 入站并立即生效 (不带参数查看当前状态)
   check               校验客户端状态与服务端配置合法性
 EOF
 }
@@ -86,7 +87,7 @@ apply_and_reload_or_rollback() {
   fi
   sbx_generate_client_artifacts "$SBX_STATE_FILE" "$SBX_CLIENTS_DIR" "$SBX_SUB_DIR" "$SBX_DOMAIN" "$hy2_en" "$SBX_ENABLE_SS" "$SBX_ENABLE_SOCKS" "$sub_en" "$anytls_en" "$tuic_en"
 
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet sing-box.service 2>/dev/null; then
+  if [[ "$SBX_CONFIG_FILE" == "/etc/sing-box/config.json" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet sing-box.service 2>/dev/null; then
     if ! systemctl reload sing-box.service 2>/dev/null; then
       sbx_warn "systemctl reload failed, trying restart..."
       if ! systemctl restart sing-box.service 2>/dev/null; then
@@ -388,6 +389,80 @@ cmd_regen() {
   echo "NOTICE: 含连接凭据，勿公开 (Contains connection credentials - DO NOT SHARE PUBLICLY)"
 }
 
+cmd_socks() {
+  local action="${1:-status}"
+  case "${action,,}" in
+    on|open|enable|1)
+      if [[ "${SBX_ENABLE_SOCKS:-0}" == "1" ]] && [[ -f "$SBX_CONFIG_FILE" ]] && jq -e '.inbounds[] | select(.type=="socks")' "$SBX_CONFIG_FILE" >/dev/null 2>&1; then
+        echo "✅ SOCKS5 已经是开启状态 (TCP/${SBX_SOCKS_PORT})。"
+      else
+        local b_state b_cfg prev_socks="${SBX_ENABLE_SOCKS:-0}"
+        b_state="$(mktemp)"
+        b_cfg="$(mktemp)"
+        cp "$SBX_STATE_FILE" "$b_state"
+        [[ -f "$SBX_CONFIG_FILE" ]] && cp "$SBX_CONFIG_FILE" "$b_cfg"
+        SBX_ENABLE_SOCKS=1
+        export SBX_ENABLE_SOCKS
+        sbx_save_env
+        if ! apply_and_reload_or_rollback "$b_state" "$b_cfg"; then
+          SBX_ENABLE_SOCKS="$prev_socks"
+          export SBX_ENABLE_SOCKS
+          sbx_save_env
+          rm -f "$b_state" "$b_cfg"
+          sbx_die "开启 SOCKS5 失败，已自动回滚原配置。"
+        fi
+        rm -f "$b_state" "$b_cfg"
+        echo "✅ SOCKS5 已一键开启并生效 (监听端口: TCP/${SBX_SOCKS_PORT})！"
+      fi
+      local tg_files=("${SBX_CLIENTS_DIR}"/*/telegram-socks5.txt)
+      if [[ -f "${tg_files[0]:-}" ]]; then
+        echo "--- Telegram SOCKS5 代理链接 (明文认证，建议在防火墙限制源 IP) ---"
+        for tf in "${tg_files[@]}"; do
+          [[ -f "$tf" ]] && echo "[$(basename "$(dirname "$tf")")] $(cat "$tf")"
+        done
+      fi
+      ;;
+    off|close|disable|0)
+      if [[ "${SBX_ENABLE_SOCKS:-0}" == "0" ]] && { [[ ! -f "$SBX_CONFIG_FILE" ]] || ! jq -e '.inbounds[] | select(.type=="socks")' "$SBX_CONFIG_FILE" >/dev/null 2>&1; }; then
+        echo "✅ SOCKS5 已经是关闭状态。"
+      else
+        local b_state b_cfg prev_socks="${SBX_ENABLE_SOCKS:-1}"
+        b_state="$(mktemp)"
+        b_cfg="$(mktemp)"
+        cp "$SBX_STATE_FILE" "$b_state"
+        [[ -f "$SBX_CONFIG_FILE" ]] && cp "$SBX_CONFIG_FILE" "$b_cfg"
+        SBX_ENABLE_SOCKS=0
+        export SBX_ENABLE_SOCKS
+        sbx_save_env
+        if ! apply_and_reload_or_rollback "$b_state" "$b_cfg"; then
+          SBX_ENABLE_SOCKS="$prev_socks"
+          export SBX_ENABLE_SOCKS
+          sbx_save_env
+          rm -f "$b_state" "$b_cfg"
+          sbx_die "关闭 SOCKS5 失败，已自动回滚原配置。"
+        fi
+        rm -f "$b_state" "$b_cfg"
+        echo "✅ SOCKS5 已一键关闭，端口 TCP/${SBX_SOCKS_PORT} 已停止监听，其他代理协议不受影响！"
+      fi
+      ;;
+    status)
+      if [[ "${SBX_ENABLE_SOCKS:-0}" == "1" ]]; then
+        echo "当前 SOCKS5 状态: 已开启 (端口 TCP/${SBX_SOCKS_PORT})"
+        local tg_files=("${SBX_CLIENTS_DIR}"/*/telegram-socks5.txt)
+        for tf in "${tg_files[@]}"; do
+          [[ -f "$tf" ]] && echo "[$(basename "$(dirname "$tf")")] $(cat "$tf")"
+        done
+      else
+        echo "当前 SOCKS5 状态: 已关闭"
+      fi
+      echo "💡 一键开启: dcx socks on   |   一键关闭: dcx socks off"
+      ;;
+    *)
+      sbx_die "用法: dcx socks [on|off|status]"
+      ;;
+  esac
+}
+
 cmd_check() {
   local active_count
   active_count="$(jq '[.clients[] | select(.status == "active")] | length' "$SBX_STATE_FILE")"
@@ -418,6 +493,7 @@ main() {
     revoke) cmd_revoke "$@" ;;
     delete) cmd_delete "$@" ;;
     regen) cmd_regen ;;
+    socks|socks5) cmd_socks "$@" ;;
     check) cmd_check ;;
     *) usage; exit 1 ;;
   esac

@@ -114,6 +114,9 @@ dcx qr
 ```bash
 dcx                     # 一键查看所有活跃用户的订阅链接、节点链接与配置目录 (无需进入目录)
 dcx qr                  # 查看订阅信息并打印终端二维码
+dcx socks off           # 一键关闭 SOCKS5 代理端口并立即生效
+dcx socks on            # 一键开启 SOCKS5 代理端口并自动打印 Telegram 链接
+dcx socks               # 查看当前 SOCKS5 开启/关闭状态
 dcx add alice           # 新增一个独立用户 alice (生成独立密码/UUID/专属订阅Token，支持多设备隔离)
 dcx show alice --qr     # 单独查看用户 alice 的订阅与二维码
 dcx list                # 列出所有用户状态
