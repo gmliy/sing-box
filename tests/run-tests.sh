@@ -193,10 +193,17 @@ assert_false "Client JSON does NOT contain REALITY private key" grep -qF "$priv_
 
 assert_eq "auto-tcp" "$(jq -r '.outbounds[0].default' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON proxy selector defaults to stability-first auto-tcp"
 assert_eq "urltest" "$(jq -r '.outbounds[1].type' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON auto outbound is urltest"
-assert_eq "80" "$(jq -r '.outbounds[1].tolerance' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON urltest tolerance is 80ms"
-assert_eq "2m" "$(jq -r '.outbounds[1].interval' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON urltest interval is 2m"
+assert_eq "150" "$(jq -r '.outbounds[1].tolerance' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON urltest tolerance is 150ms"
+assert_eq "5m" "$(jq -r '.outbounds[1].interval' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON urltest interval is 5m"
 assert_eq "false" "$(jq -r '.outbounds[1].interrupt_exist_connections' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON urltest preserves existing SSH/long connections on switch"
-assert_eq "45s" "$(jq -r '.outbounds[2].tcp_keep_alive' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON sets 45s anti-NAT-drop tcp_keep_alive"
+assert_eq "30s" "$(jq -r '.outbounds[2].tcp_keep_alive' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON sets 30s anti-NAT-drop tcp_keep_alive"
+assert_eq "15s" "$(jq -r '.outbounds[2].tcp_keep_alive_interval' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON sets 15s tcp_keep_alive_interval"
+assert_true "All TCP outbounds set 30s/15s keepalive" jq -e '[.outbounds[] | select(.type=="vless" or .type=="shadowsocks" or .type=="anytls") | (.tcp_keep_alive=="30s" and .tcp_keep_alive_interval=="15s")] | all' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
+assert_eq "auto-udp" "$(jq -r '.outbounds[] | select(.tag=="media") | .default' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON media group defaults to auto-udp when UDP protocols enabled"
+assert_eq "auto-tcp" "$(jq -r '.outbounds[] | select(.tag=="ai") | .default' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON ai group defaults to auto-tcp"
+assert_eq "Tokyo-VLESS-Reality" "$(jq -r '.outbounds[] | select(.tag=="ssh") | .default' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON ssh group defaults to IPv4 VLESS-Reality"
+assert_true "Client JSON routes TCP port 22 to ssh group" jq -e '.route.rules[] | select(.network=="tcp" and (.port | index(22)) and .outbound=="ssh")' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
+assert_true "Client JSON auto-udp has 5m/150/no-interrupt and only UDP nodes" jq -e '.outbounds[] | select(.tag=="auto-udp") | .interval=="5m" and .tolerance==150 and .interrupt_exist_connections==false and .outbounds==["Tokyo-Hysteria2","Tokyo-TUIC"]' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
 assert_eq "warn" "$(jq -r '.log.level' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON log level defaults to warn"
 assert_eq "dns-direct" "$(jq -r '.outbounds[2].domain_resolver.server' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON proxy outbound uses dns-direct resolver"
 assert_eq "prefer_ipv4" "$(jq -r '.outbounds[2].domain_resolver.strategy' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON proxy outbound preserves dual-stack prefer_ipv4"
@@ -234,14 +241,16 @@ assert_true "Clash YAML generated with TUN, Auto-TCP priority, AI, AdBlock, AnyT
 import sys
 txt = open(sys.argv[1]).read()
 assert "log-level: warning" in txt and "ipv6: false" in txt
-assert "keep-alive-idle: 45" in txt
+assert "keep-alive-idle: 30" in txt
 assert "store-selected: true" in txt and "store-fake-ip: true" in txt
 assert "tun:\n  enable: false" in txt and "fdfe:dcba:9876::1/126" in txt
 assert "name: Fallback" in txt and "type: fallback" in txt
+assert "name: Auto-UDP" in txt and "name: SSH" in txt
 assert "name: AI" in txt
 assert "fallback-filter:" not in txt
 assert "\"min-idle-session\": 2" in txt and "\"max-udp-relay-packet-size\": 1380" in txt
-assert "tolerance: 80" in txt and "max-failed-times: 2" in txt and "timeout: 5000" in txt and "lazy: true" in txt
+assert "interval: 300" in txt and "tolerance: 150" in txt and "max-failed-times: 2" in txt and "timeout: 5000" in txt and "lazy: true" in txt
+assert "AND,((NETWORK,TCP),(DST-PORT,22)),SSH" in txt
 assert "GEOSITE,category-ads-all,REJECT" in txt
 assert "GEOSITE,apple@cn,DIRECT" in txt and "GEOSITE,apple,DIRECT" not in txt
 assert "DOMAIN-SUFFIX,cursor.com,AI" in txt and "DOMAIN-SUFFIX,spotify.com,Media" in txt
@@ -267,19 +276,46 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout "${SBX_CERTS_DIR}/privkey.pem"
 if [[ -x "/opt/sing-box/sing-box" ]]; then
   assert_true "sing-box check rendered test server config (zero warnings)" bash -c '! /opt/sing-box/sing-box check -c "'"$CFG_TEST"'" 2>&1 | grep -iE "warn|fatal|error"'
   assert_true "sing-box check rendered test client config QUIC=0 (zero warnings)" bash -c '! /opt/sing-box/sing-box check -c "'"${CLIENTS_TEST}/alice/singbox.json"'" 2>&1 | grep -iE "warn|fatal|error"'
-  SBX_BLOCK_QUIC=1 SBX_IPV6_ADDR="2001:4860:4860::8888" sbx_generate_client_artifacts "$STATE_TEST" "$CLIENTS_TEST" "$SUB_TEST" "$SBX_DOMAIN" 1 1 1 1 1 1
+  SBX_BLOCK_QUIC=1 SBX_IPV6_ADDR="2001:4860:4860::8888" SBX_SSH_PORTS="2222,2200" sbx_generate_client_artifacts "$STATE_TEST" "$CLIENTS_TEST" "$SUB_TEST" "$SBX_DOMAIN" 1 1 1 1 1 1
   assert_true "sing-box check rendered test client config QUIC=1 + Dual-Stack IPv6 nodes (zero warnings)" bash -c '! /opt/sing-box/sing-box check -c "'"${CLIENTS_TEST}/alice/singbox.json"'" 2>&1 | grep -iE "warn|fatal|error"'
-  assert_true "IPv6 nodes generated in singbox.json, clash.yaml, and links.txt" python3 -c '
+  assert_true "Dual-Stack IPv6 isolated from auto/auto-tcp/auto-udp, Base64 defaults IPv4-only, SSH custom ports applied" python3 -c '
 import json, yaml, sys
 sb = json.load(open(sys.argv[1]))
 cl = yaml.safe_load(open(sys.argv[2]))
 lk = open(sys.argv[3]).read()
-tags = [o["tag"] for o in sb["outbounds"]]
-assert "Tokyo-VLESS-Reality-IPv6" in tags and "Tokyo-TUIC-IPv6" in tags
+outs = {o["tag"]: o for o in sb["outbounds"]}
+assert "Tokyo-VLESS-Reality-IPv6" in outs and "Tokyo-TUIC-IPv6" in outs
+assert "ipv6" in outs and "Tokyo-VLESS-Reality-IPv6" in outs["ipv6"]["outbounds"]
+for g in ("auto", "auto-tcp", "auto-udp"):
+    assert all(not t.endswith("-IPv6") for t in outs[g]["outbounds"]), f"{g} should exclude IPv6"
+ssh_rules = [r for r in sb["route"]["rules"] if r.get("outbound") == "ssh"]
+assert len(ssh_rules) == 1 and ssh_rules[0]["port"] == [22, 2222, 2200]
+cgroups = {g["name"]: g for g in cl["proxy-groups"]}
 cnames = [p["name"] for p in cl["proxies"]]
 assert "Tokyo-VLESS-Reality-IPv6" in cnames and cl["ipv6"] is True
-assert "@[2001:4860:4860::8888]:8443" in lk
+assert "IPv6" in cgroups and "Tokyo-VLESS-Reality-IPv6" in cgroups["IPv6"]["proxies"]
+for g in ("Auto", "Auto-TCP", "Auto-UDP", "Fallback"):
+    assert all(not p.endswith("-IPv6") for p in cgroups[g]["proxies"]), f"Clash {g} should exclude IPv6"
+assert cgroups["Media"]["proxies"][0] == "Auto-UDP"
+assert cgroups["SSH"]["proxies"][0] == "Tokyo-VLESS-Reality"
+assert "AND,((NETWORK,TCP),(DST-PORT,2222)),SSH" in cl["rules"]
+assert "AND,((NETWORK,TCP),(DST-PORT,2200)),SSH" in cl["rules"]
+assert "@[2001:4860:4860::8888]:8443" not in lk, "Base64 links.txt should default to IPv4-only"
 ' "${CLIENTS_TEST}/alice/singbox.json" "${CLIENTS_TEST}/alice/clash.yaml" "${CLIENTS_TEST}/alice/links.txt"
+  SBX_BLOCK_QUIC=1 SBX_IPV6_ADDR="2001:4860:4860::8888" SBX_SUB_BASE64_IPV6=1 sbx_generate_client_artifacts "$STATE_TEST" "$CLIENTS_TEST" "$SUB_TEST" "$SBX_DOMAIN" 1 1 1 1 1 1
+  assert_true "SBX_SUB_BASE64_IPV6=1 appends IPv6 URIs to links.txt" grep -qF "@[2001:4860:4860::8888]:8443" "${CLIENTS_TEST}/alice/links.txt"
+  SBX_BLOCK_QUIC=1 SBX_IPV6_ADDR="" sbx_generate_client_artifacts "$STATE_TEST" "$CLIENTS_TEST" "$SUB_TEST" "$SBX_DOMAIN" 0 1 1 1 1 0
+  assert_true "sing-box check TCP-only client config without UDP nodes (zero warnings)" bash -c '! /opt/sing-box/sing-box check -c "'"${CLIENTS_TEST}/alice/singbox.json"'" 2>&1 | grep -iE "warn|fatal|error"'
+  assert_true "Media falls back to auto-tcp/Auto-TCP when Hy2 & TUIC disabled" python3 -c '
+import json, yaml, sys
+sb = json.load(open(sys.argv[1]))
+cl = yaml.safe_load(open(sys.argv[2]))
+outs = {o["tag"]: o for o in sb["outbounds"]}
+assert "auto-udp" not in outs and outs["media"]["default"] == "auto-tcp"
+cgroups = {g["name"]: g for g in cl["proxy-groups"]}
+assert "Auto-UDP" not in cgroups and cgroups["Media"]["proxies"][0] == "Auto-TCP"
+' "${CLIENTS_TEST}/alice/singbox.json" "${CLIENTS_TEST}/alice/clash.yaml"
+  SBX_BLOCK_QUIC=1 SBX_IPV6_ADDR="2001:4860:4860::8888" sbx_generate_client_artifacts "$STATE_TEST" "$CLIENTS_TEST" "$SUB_TEST" "$SBX_DOMAIN" 1 1 1 1 1 1
 fi
 SUB_PORT_TEST="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 

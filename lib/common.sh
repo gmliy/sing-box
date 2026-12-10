@@ -78,8 +78,8 @@ sbx_load_env() {
     SBX_REALITY_PORT SBX_HY2_PORT SBX_SS_PORT SBX_SOCKS_PORT SBX_SUB_PORT SBX_ANYTLS_PORT SBX_TUIC_PORT
     SBX_REALITY_DEST SBX_NODE_PREFIX SBX_RESOLVE_STRATEGY
     SBX_ENABLE_REALITY SBX_ENABLE_HY2 SBX_ENABLE_SS SBX_ENABLE_SOCKS SBX_ENABLE_SUB SBX_ENABLE_ANYTLS SBX_ENABLE_TUIC
-    SBX_ENABLE_IPV6_NODES SBX_IPV6_ADDR
-    SBX_ENABLE_ADBLOCK SBX_BLOCK_QUIC
+    SBX_ENABLE_IPV6_NODES SBX_IPV6_ADDR SBX_SUB_BASE64_IPV6
+    SBX_ENABLE_ADBLOCK SBX_BLOCK_QUIC SBX_SSH_PORTS
     SBX_HY2_SALAMANDER SBX_HY2_SALAMANDER_PASS
     SBX_HY2_UP_MBPS SBX_HY2_DOWN_MBPS SBX_HY2_HOP_PORTS SBX_HY2_MASQUERADE SBX_ANYTLS_MIN_IDLE
     SBX_ENABLE_BBR SBX_ENABLE_UDP_BUF
@@ -125,8 +125,10 @@ sbx_load_env() {
   SBX_ENABLE_TUIC="${SBX_ENABLE_TUIC:-1}"
   SBX_ENABLE_IPV6_NODES="${SBX_ENABLE_IPV6_NODES:-1}"
   SBX_IPV6_ADDR="${SBX_IPV6_ADDR:-}"
+  SBX_SUB_BASE64_IPV6="${SBX_SUB_BASE64_IPV6:-0}"
   SBX_ENABLE_ADBLOCK="${SBX_ENABLE_ADBLOCK:-1}"
   SBX_BLOCK_QUIC="${SBX_BLOCK_QUIC:-1}"
+  SBX_SSH_PORTS="${SBX_SSH_PORTS:-}"
   SBX_HY2_SALAMANDER="${SBX_HY2_SALAMANDER:-0}"
   SBX_HY2_SALAMANDER_PASS="${SBX_HY2_SALAMANDER_PASS:-}"
   # Leave empty by default so Hysteria2 uses native adaptive BBR (avoids 100Mbps cap & mobile Brutal oversending)
@@ -141,8 +143,8 @@ sbx_load_env() {
   export SBX_DOMAIN SBX_SITE_URL SBX_REALITY_PORT SBX_HY2_PORT SBX_SS_PORT
   export SBX_SOCKS_PORT SBX_SUB_PORT SBX_ANYTLS_PORT SBX_TUIC_PORT SBX_REALITY_DEST SBX_NODE_PREFIX SBX_RESOLVE_STRATEGY
   export SBX_ENABLE_REALITY SBX_ENABLE_HY2 SBX_ENABLE_SS SBX_ENABLE_SOCKS SBX_ENABLE_SUB SBX_ENABLE_ANYTLS SBX_ENABLE_TUIC
-  export SBX_ENABLE_IPV6_NODES SBX_IPV6_ADDR
-  export SBX_ENABLE_ADBLOCK SBX_BLOCK_QUIC
+  export SBX_ENABLE_IPV6_NODES SBX_IPV6_ADDR SBX_SUB_BASE64_IPV6
+  export SBX_ENABLE_ADBLOCK SBX_BLOCK_QUIC SBX_SSH_PORTS
   export SBX_HY2_SALAMANDER SBX_HY2_SALAMANDER_PASS
   export SBX_HY2_UP_MBPS SBX_HY2_DOWN_MBPS SBX_HY2_HOP_PORTS SBX_HY2_MASQUERADE SBX_ANYTLS_MIN_IDLE SBX_ENABLE_BBR SBX_ENABLE_UDP_BUF
 }
@@ -171,8 +173,10 @@ SBX_ENABLE_ANYTLS=$(printf '%q' "$SBX_ENABLE_ANYTLS")
 SBX_ENABLE_TUIC=$(printf '%q' "$SBX_ENABLE_TUIC")
 SBX_ENABLE_IPV6_NODES=$(printf '%q' "$SBX_ENABLE_IPV6_NODES")
 SBX_IPV6_ADDR=$(printf '%q' "$SBX_IPV6_ADDR")
+SBX_SUB_BASE64_IPV6=$(printf '%q' "$SBX_SUB_BASE64_IPV6")
 SBX_ENABLE_ADBLOCK=$(printf '%q' "$SBX_ENABLE_ADBLOCK")
 SBX_BLOCK_QUIC=$(printf '%q' "$SBX_BLOCK_QUIC")
+SBX_SSH_PORTS=$(printf '%q' "$SBX_SSH_PORTS")
 SBX_HY2_SALAMANDER=$(printf '%q' "$SBX_HY2_SALAMANDER")
 SBX_HY2_SALAMANDER_PASS=$(printf '%q' "$SBX_HY2_SALAMANDER_PASS")
 SBX_HY2_UP_MBPS=$(printf '%q' "$SBX_HY2_UP_MBPS")
@@ -870,9 +874,21 @@ sbx_generate_client_artifacts() {
   # Clean existing sub_dir token folders so revoked/deleted clients are immediately invalidated
   find "$sub_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
 
-  local effective_prefix server_ipv6
+  local effective_prefix server_ipv6 ssh_ports_json
   effective_prefix="$(sbx_resolve_node_prefix)"
   server_ipv6="$(sbx_detect_server_ipv6 "$SBX_DOMAIN")"
+  ssh_ports_json="$(python3 - "${SBX_SSH_PORTS:-}" << 'PYEOF'
+import json, re, sys
+raw = sys.argv[1] if len(sys.argv) > 1 else ""
+ports = [22]
+for tok in re.split(r"[\s,;]+", raw.strip()):
+    if tok.isdigit():
+        p = int(tok)
+        if 1 <= p <= 65535 and p not in ports:
+            ports.append(p)
+print(json.dumps(ports))
+PYEOF
+)"
 
   if [[ "$sub_enabled" == "1" ]]; then
     local sub_title="${effective_prefix:-$SBX_DOMAIN}"
@@ -967,7 +983,7 @@ sbx_generate_client_artifacts() {
       if [[ "$tuic_enabled" == "1" ]]; then
         echo "$tuic_uri"
       fi
-      if [[ -n "$server_ipv6" ]]; then
+      if [[ -n "$server_ipv6" && "${SBX_SUB_BASE64_IPV6:-0}" == "1" ]]; then
         local enc_vless_v6 enc_hy2_v6 enc_ss_v6 enc_anytls_v6 enc_tuic_v6
         enc_vless_v6="$(sbx_urlencode "${tag_vless}-IPv6")"
         enc_hy2_v6="$(sbx_urlencode "${tag_hy2}-IPv6")"
@@ -1033,6 +1049,7 @@ sbx_generate_client_artifacts() {
       --arg hy2_down "${SBX_HY2_DOWN_MBPS:-}" \
       --arg hy2_hop "${SBX_HY2_HOP_PORTS:-}" \
       --argjson anytls_min_idle "${SBX_ANYTLS_MIN_IDLE:-2}" \
+      --argjson ssh_ports "$ssh_ports_json" \
       '
       ($tag_vless + "-IPv6") as $tag_vless_v6 |
       ($tag_hy2 + "-IPv6") as $tag_hy2_v6 |
@@ -1045,24 +1062,27 @@ sbx_generate_client_artifacts() {
         + (if $ss_en == 1 then [$tag_ss] else [] end)
         + (if $anytls_en == 1 then [$tag_anytls] else [] end)
         + (if $tuic_en == 1 then [$tag_tuic] else [] end)
-        + (if $server_ipv6 != "" then (
-            [$tag_vless_v6]
-            + (if $hy2_en == 1 then [$tag_hy2_v6] else [] end)
-            + (if $ss_en == 1 then [$tag_ss_v6] else [] end)
-            + (if $anytls_en == 1 then [$tag_anytls_v6] else [] end)
-            + (if $tuic_en == 1 then [$tag_tuic_v6] else [] end)
-          ) else [] end)
-      ) as $node_tags |
+      ) as $v4_node_tags |
+      (
+        if $server_ipv6 != "" then (
+          [$tag_vless_v6]
+          + (if $hy2_en == 1 then [$tag_hy2_v6] else [] end)
+          + (if $ss_en == 1 then [$tag_ss_v6] else [] end)
+          + (if $anytls_en == 1 then [$tag_anytls_v6] else [] end)
+          + (if $tuic_en == 1 then [$tag_tuic_v6] else [] end)
+        ) else [] end
+      ) as $v6_node_tags |
+      ($v4_node_tags + $v6_node_tags) as $node_tags |
       (
         [$tag_vless]
         + (if $anytls_en == 1 then [$tag_anytls] else [] end)
         + (if $ss_en == 1 then [$tag_ss] else [] end)
-        + (if $server_ipv6 != "" then (
-            [$tag_vless_v6]
-            + (if $anytls_en == 1 then [$tag_anytls_v6] else [] end)
-            + (if $ss_en == 1 then [$tag_ss_v6] else [] end)
-          ) else [] end)
-      ) as $tcp_tags |
+      ) as $v4_tcp_tags |
+      (
+        (if $hy2_en == 1 then [$tag_hy2] else [] end)
+        + (if $tuic_en == 1 then [$tag_tuic] else [] end)
+      ) as $v4_udp_tags |
+      (($v4_udp_tags | length) > 0) as $has_udp |
       {
         server: "dns-direct",
         strategy: (if $server_ipv6 != "" then "ipv4_only" else "prefer_ipv4" end)
@@ -1290,16 +1310,16 @@ sbx_generate_client_artifacts() {
             {
               type: "selector",
               tag: "proxy",
-              outbounds: (["auto-tcp", "auto"] + $node_tags),
+              outbounds: (["auto-tcp", "auto"] + (if $has_udp then ["auto-udp"] else [] end) + (if $server_ipv6 != "" then ["ipv6"] else [] end) + $node_tags),
               default: "auto-tcp"
             },
             {
               type: "urltest",
               tag: "auto",
-              outbounds: $node_tags,
+              outbounds: $v4_node_tags,
               url: "https://www.gstatic.com/generate_204",
-              interval: "2m",
-              tolerance: 80,
+              interval: "5m",
+              tolerance: 150,
               idle_timeout: "20m",
               interrupt_exist_connections: false
             },
@@ -1310,7 +1330,7 @@ sbx_generate_client_artifacts() {
               server_port: $reality_port,
               uuid: $uuid,
               flow: "xtls-rprx-vision",
-              tcp_keep_alive: "45s",
+              tcp_keep_alive: "30s",
               tcp_keep_alive_interval: "15s",
               connect_timeout: "5s",
               domain_resolver: $node_resolver,
@@ -1358,7 +1378,7 @@ sbx_generate_client_artifacts() {
             server_port: $ss_port,
             method: "2022-blake3-aes-128-gcm",
             password: $ss_cred,
-            tcp_keep_alive: "45s",
+            tcp_keep_alive: "30s",
             tcp_keep_alive_interval: "15s",
             connect_timeout: "5s",
             domain_resolver: $node_resolver
@@ -1373,7 +1393,7 @@ sbx_generate_client_artifacts() {
             idle_session_check_interval: "20s",
             idle_session_timeout: "45s",
             min_idle_session: $anytls_min_idle,
-            tcp_keep_alive: "45s",
+            tcp_keep_alive: "30s",
             tcp_keep_alive_interval: "15s",
             connect_timeout: "5s",
             domain_resolver: $node_resolver,
@@ -1416,7 +1436,7 @@ sbx_generate_client_artifacts() {
               server_port: $reality_port,
               uuid: $uuid,
               flow: "xtls-rprx-vision",
-              tcp_keep_alive: "45s",
+              tcp_keep_alive: "30s",
               tcp_keep_alive_interval: "15s",
               connect_timeout: "5s",
               tls: {
@@ -1461,7 +1481,7 @@ sbx_generate_client_artifacts() {
               server_port: $ss_port,
               method: "2022-blake3-aes-128-gcm",
               password: $ss_cred,
-              tcp_keep_alive: "45s",
+              tcp_keep_alive: "30s",
               tcp_keep_alive_interval: "15s",
               connect_timeout: "5s"
             }] else [] end)
@@ -1475,7 +1495,7 @@ sbx_generate_client_artifacts() {
               idle_session_check_interval: "20s",
               idle_session_timeout: "45s",
               min_idle_session: $anytls_min_idle,
-              tcp_keep_alive: "45s",
+              tcp_keep_alive: "30s",
               tcp_keep_alive_interval: "15s",
               connect_timeout: "5s",
               tls: {
@@ -1513,25 +1533,55 @@ sbx_generate_client_artifacts() {
             {
               type: "urltest",
               tag: "auto-tcp",
-              outbounds: $tcp_tags,
+              outbounds: $v4_tcp_tags,
               url: "https://www.gstatic.com/generate_204",
-              interval: "2m",
-              tolerance: 80,
+              interval: "5m",
+              tolerance: 150,
               idle_timeout: "20m",
               interrupt_exist_connections: false
+            }
+          ]
+          +
+          (if $has_udp then [{
+            type: "urltest",
+            tag: "auto-udp",
+            outbounds: $v4_udp_tags,
+            url: "https://www.gstatic.com/generate_204",
+            interval: "5m",
+            tolerance: 150,
+            idle_timeout: "20m",
+            interrupt_exist_connections: false
+          }] else [] end)
+          +
+          [
+            {
+              type: "selector",
+              tag: "ssh",
+              outbounds: ([$tag_vless] + ($v4_tcp_tags | map(select(. != $tag_vless))) + ["auto-tcp", "direct"] + (if $server_ipv6 != "" then [$tag_vless_v6] else [] end)),
+              default: $tag_vless
             },
             {
               type: "selector",
               tag: "media",
-              outbounds: (["auto-tcp", "auto"] + $node_tags),
-              default: "auto-tcp"
+              outbounds: ((if $has_udp then ["auto-udp", "auto-tcp", "auto"] else ["auto-tcp", "auto"] end) + (if $server_ipv6 != "" then ["ipv6"] else [] end) + $node_tags),
+              default: (if $has_udp then "auto-udp" else "auto-tcp" end)
             },
             {
               type: "selector",
               tag: "ai",
-              outbounds: (["auto-tcp", "auto"] + $node_tags),
+              outbounds: (["auto-tcp", "auto"] + (if $server_ipv6 != "" then ["ipv6"] else [] end) + $node_tags),
               default: "auto-tcp"
-            },
+            }
+          ]
+          +
+          (if $server_ipv6 != "" then [{
+            type: "selector",
+            tag: "ipv6",
+            outbounds: $v6_node_tags,
+            default: $tag_vless_v6
+          }] else [] end)
+          +
+          [
             {
               type: "direct",
               tag: "direct",
@@ -1800,6 +1850,11 @@ sbx_generate_client_artifacts() {
             }] else [] end)
             + [
               {
+                network: "tcp",
+                port: $ssh_ports,
+                outbound: "ssh"
+              },
+              {
                 domain_suffix: $ai_suffixes,
                 outbound: "ai"
               },
@@ -1863,7 +1918,7 @@ sbx_generate_client_artifacts() {
       "${SBX_HY2_SALAMANDER:-0}" "${SBX_HY2_SALAMANDER_PASS:-}" \
       "${SBX_HY2_UP_MBPS:-}" "${SBX_HY2_DOWN_MBPS:-}" "${SBX_HY2_HOP_PORTS:-}" \
       "${SBX_ANYTLS_MIN_IDLE:-2}" \
-      "${SBX_ENABLE_ADBLOCK:-1}" "${SBX_BLOCK_QUIC:-1}" << 'PYEOF'
+      "${SBX_ENABLE_ADBLOCK:-1}" "${SBX_BLOCK_QUIC:-1}" "$ssh_ports_json" << 'PYEOF'
 import json, re, sys
 
 (
@@ -1874,8 +1929,9 @@ import json, re, sys
     hy2_en, ss_en, anytls_en, tuic_en,
     hy2_sal, hy2_sal_pass, hy2_up, hy2_down, hy2_hop,
     anytls_min_idle,
-    adblock_en, block_quic
+    adblock_en, block_quic, ssh_ports_json
 ) = sys.argv[1:]
+ssh_ports = json.loads(ssh_ports_json)
 
 q = lambda s: json.dumps(str(s), ensure_ascii=False)
 
@@ -1916,15 +1972,17 @@ media_suffixes = [
 ]
 
 proxies = []
-node_names = []
-tcp_node_names = []
-fallback_order = []
+v4_node_names = []
+v6_node_names = []
+v4_tcp_node_names = []
+v4_udp_node_names = []
 
 def add_nodes(is_v6=False):
     sfx = "-IPv6" if is_v6 else ""
     host_main = server_ipv6 if is_v6 else server_addr
     host_tls = server_ipv6 if is_v6 else domain
     ip_ver = "ipv6" if is_v6 else ("ipv4" if server_ipv6 else "")
+    target_list = v6_node_names if is_v6 else v4_node_names
 
     def with_ipver(d):
         if ip_ver:
@@ -1932,8 +1990,9 @@ def add_nodes(is_v6=False):
         return d
 
     n_vless = tag_vless + sfx
-    node_names.append(n_vless)
-    tcp_node_names.append(n_vless)
+    target_list.append(n_vless)
+    if not is_v6:
+        v4_tcp_node_names.append(n_vless)
     proxies.append(with_ipver({
         "name": n_vless,
         "type": "vless",
@@ -1954,7 +2013,9 @@ def add_nodes(is_v6=False):
 
     if hy2_en == "1":
         n_hy2 = tag_hy2 + sfx
-        node_names.append(n_hy2)
+        target_list.append(n_hy2)
+        if not is_v6:
+            v4_udp_node_names.append(n_hy2)
         p = with_ipver({
             "name": n_hy2,
             "type": "hysteria2",
@@ -1978,8 +2039,9 @@ def add_nodes(is_v6=False):
 
     if ss_en == "1":
         n_ss = tag_ss + sfx
-        node_names.append(n_ss)
-        tcp_node_names.append(n_ss)
+        target_list.append(n_ss)
+        if not is_v6:
+            v4_tcp_node_names.append(n_ss)
         proxies.append(with_ipver({
             "name": n_ss,
             "type": "ss",
@@ -1992,8 +2054,9 @@ def add_nodes(is_v6=False):
 
     if anytls_en == "1":
         n_anytls = tag_anytls + sfx
-        node_names.append(n_anytls)
-        tcp_node_names.append(n_anytls)
+        target_list.append(n_anytls)
+        if not is_v6:
+            v4_tcp_node_names.append(n_anytls)
         proxies.append(with_ipver({
             "name": n_anytls,
             "type": "anytls",
@@ -2011,7 +2074,9 @@ def add_nodes(is_v6=False):
 
     if tuic_en == "1":
         n_tuic = tag_tuic + sfx
-        node_names.append(n_tuic)
+        target_list.append(n_tuic)
+        if not is_v6:
+            v4_udp_node_names.append(n_tuic)
         proxies.append(with_ipver({
             "name": n_tuic,
             "type": "tuic",
@@ -2035,7 +2100,9 @@ add_nodes(False)
 if server_ipv6:
     add_nodes(True)
 
-fallback_order = list(tcp_node_names) + [n for n in node_names if n not in tcp_node_names]
+node_names = v4_node_names + v6_node_names
+fallback_order = list(v4_tcp_node_names) + [n for n in v4_node_names if n not in v4_tcp_node_names]
+has_udp = len(v4_udp_node_names) > 0
 
 lines = [
     "# Clash / Mihomo (Clash Meta) configuration",
@@ -2047,7 +2114,7 @@ lines = [
     "unified-delay: true",
     "tcp-concurrent: true",
     "disable-keep-alive: false",
-    "keep-alive-idle: 45",
+    "keep-alive-idle: 30",
     "keep-alive-interval: 15",
     "global-client-fingerprint: chrome",
     "geodata-mode: true",
@@ -2194,6 +2261,10 @@ lines.extend([
     "      - Fallback",
     "      - Auto",
 ])
+if has_udp:
+    lines.append("      - Auto-UDP")
+if server_ipv6:
+    lines.append("      - IPv6")
 for n in node_names:
     lines.append(f"      - {q(n)}")
 
@@ -2201,7 +2272,7 @@ lines.extend([
     "  - name: Fallback",
     "    type: fallback",
     "    url: https://www.gstatic.com/generate_204",
-    "    interval: 120",
+    "    interval: 300",
     "    max-failed-times: 2",
     "    timeout: 5000",
     "    lazy: true",
@@ -2214,39 +2285,71 @@ lines.extend([
     "  - name: Auto",
     "    type: url-test",
     "    url: https://www.gstatic.com/generate_204",
-    "    interval: 120",
-    "    tolerance: 80",
+    "    interval: 300",
+    "    tolerance: 150",
     "    max-failed-times: 2",
     "    timeout: 5000",
     "    lazy: true",
     "    proxies:",
 ])
-for n in node_names:
+for n in v4_node_names:
     lines.append(f"      - {q(n)}")
 
 lines.extend([
     "  - name: Auto-TCP",
     "    type: url-test",
     "    url: https://www.gstatic.com/generate_204",
-    "    interval: 120",
-    "    tolerance: 80",
+    "    interval: 300",
+    "    tolerance: 150",
     "    max-failed-times: 2",
     "    timeout: 5000",
     "    lazy: true",
     "    proxies:",
 ])
-for n in tcp_node_names:
+for n in v4_tcp_node_names:
     lines.append(f"      - {q(n)}")
+
+if has_udp:
+    lines.extend([
+        "  - name: Auto-UDP",
+        "    type: url-test",
+        "    url: https://www.gstatic.com/generate_204",
+        "    interval: 300",
+        "    tolerance: 150",
+        "    max-failed-times: 2",
+        "    timeout: 5000",
+        "    lazy: true",
+        "    proxies:",
+    ])
+    for n in v4_udp_node_names:
+        lines.append(f"      - {q(n)}")
+
+ssh_proxies = [tag_vless] + [n for n in v4_tcp_node_names if n != tag_vless] + ["Auto-TCP", "DIRECT"]
+if server_ipv6:
+    ssh_proxies.append(tag_vless + "-IPv6")
+lines.extend([
+    "  - name: SSH",
+    "    type: select",
+    "    proxies:",
+])
+for n in ssh_proxies:
+    lines.append(f"      - {q(n)}" if n not in ("Auto-TCP", "DIRECT") else f"      - {n}")
 
 lines.extend([
     "  - name: Media",
     "    type: select",
     "    proxies:",
+])
+if has_udp:
+    lines.append("      - Auto-UDP")
+lines.extend([
     "      - Auto-TCP",
     "      - Auto",
     "      - Fallback",
     "      - Proxy",
 ])
+if server_ipv6:
+    lines.append("      - IPv6")
 for n in node_names:
     lines.append(f"      - {q(n)}")
 
@@ -2258,8 +2361,19 @@ lines.extend([
     "      - Fallback",
     "      - Proxy",
 ])
+if server_ipv6:
+    lines.append("      - IPv6")
 for n in node_names:
     lines.append(f"      - {q(n)}")
+
+if server_ipv6:
+    lines.extend([
+        "  - name: IPv6",
+        "    type: select",
+        "    proxies:",
+    ])
+    for n in v6_node_names:
+        lines.append(f"      - {q(n)}")
 
 lines.extend([
     "",
@@ -2288,6 +2402,9 @@ for sfx in cn_suffixes:
 
 if block_quic == "1":
     lines.append("  - AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((GEOSITE,cn)))),REJECT")
+
+for p in ssh_ports:
+    lines.append(f"  - AND,((NETWORK,TCP),(DST-PORT,{p})),SSH")
 
 for sfx in ai_suffixes:
     lines.append(f"  - DOMAIN-SUFFIX,{sfx},AI")
