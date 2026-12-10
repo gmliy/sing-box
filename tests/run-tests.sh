@@ -354,6 +354,11 @@ SBX_CERTS_DIR="${DC_WORK}/certs" SBX_DEPLOY_ENV="${DC_WORK}/deploy.env" \
   bash "${ROOT_DIR}/templates/deploy-cert.sh"
 assert_eq "NEW_TARGET_CERT" "$(cat "${DC_WORK}/certs/fullchain.pem")" "deploy-cert.sh deploys matching domain renewal"
 
+echo "=== 7. Global dcx CLI Cross-Directory Test ==="
+assert_true "dcx help works from /tmp outside repo dir" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' bash '${ROOT_DIR}/templates/dcx.sh' help | grep -q 'dcx qr'"
+assert_true "dcx show works from /tmp with isolated state" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' SBX_STATE_FILE='${STATE_TEST}' SBX_CLIENTS_DIR='${CLIENTS_TEST}' SBX_SUB_DIR='${SUB_TEST}' SBX_DEPLOY_ENV='${DC_WORK}/deploy.env' bash '${ROOT_DIR}/templates/dcx.sh' | grep -q '一键导入订阅链接'"
+assert_true "dcx list works from /tmp with isolated state" bash -c "cd /tmp && SBX_REPO_DIR='${ROOT_DIR}' SBX_STATE_FILE='${STATE_TEST}' SBX_DEPLOY_ENV='${DC_WORK}/deploy.env' bash '${ROOT_DIR}/templates/dcx.sh' list | grep -q 'alice'"
+
 echo "=== Summary: PASS=$PASS_CNT FAIL=$FAIL_CNT ==="
 if (( FAIL_CNT > 0 )); then
   exit 1

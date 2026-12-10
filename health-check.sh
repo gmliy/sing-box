@@ -23,7 +23,9 @@ check_port_listen() {
   if [[ "$proto" == "udp" ]]; then
     flag="-ulpn"
   fi
-  if ss "$flag" 2>/dev/null | grep -qE ":${port}\b.*\"${proc}\""; then
+  local ss_out
+  ss_out="$(ss "$flag" 2>/dev/null || true)"
+  if grep -qE ":${port}\b.*\"${proc}\"" <<< "$ss_out"; then
     echo "PASS"
   else
     echo "FAIL"

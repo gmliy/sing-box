@@ -55,17 +55,17 @@ bash <(curl -fsSL https://raw.githubusercontent.com/gmliy/sing-box/main/bootstra
 
 ## 📋 一键查看所有订阅信息、节点链接与配置导入目录
 
-安装完成后，系统已自动注册全局快捷命令 **`sbx`**。在服务器任意目录下随时输入：
+安装完成后，系统已自动注册全局快捷命令 **`dcx`**（位于 `/usr/local/bin/dcx`）。**无需 `cd` 进入任何目录**，SSH 登录服务器后在任意位置直接输入：
 
 ### 1. 一键查看所有订阅链接、节点链接与导入目录
 ```bash
-sbx
+dcx
 ```
 *(等价于执行 `bash /root/sing-box/clients.sh show`)*
 
 ### 2. 一键查看订阅信息并在终端打印扫码二维码
 ```bash
-sbx qr
+dcx qr
 ```
 *(等价于执行 `bash /root/sing-box/clients.sh show --qr`，手机小火箭 / v2rayN 等可直接对着屏幕扫码)*
 
@@ -89,7 +89,7 @@ sbx qr
   └─ telegram-socks5.txt                 # Telegram SOCKS5 代理链接 (开启 SOCKS5 时生成)
 
 /var/lib/sing-box-sub/<32位Token>/       # HTTPS 订阅服务端静态只读分发目录
-/etc/sing-box/deploy.env                 # 部署参数持久化文件 (修改后运行 sbx regen 即可生效)
+/etc/sing-box/deploy.env                 # 部署参数持久化文件 (修改后运行 dcx regen 即可生效)
 /etc/sing-box/config.json                # 服务端 sing-box 实际运行配置
 ```
 
@@ -102,28 +102,29 @@ sbx qr
 - **Clash Verge Rev / Mihomo Party / FlClash / Stash（Mihomo 内核）**：
   复制 **`Clash / Mihomo 专属订阅链接` (`/clash`)** -> 在客户端“订阅”栏新建远程订阅导入即可。
 - **iOS Shadowrocket（小火箭）**：
-  1. 首页右上角 `+` -> 类型选 `Subscribe` -> URL 粘贴 **`通用节点订阅`**（或直接用 `sbx qr` 扫码）；
+  1. 首页右上角 `+` -> 类型选 `Subscribe` -> URL 粘贴 **`通用节点订阅`**（或直接用 `dcx qr` 扫码）；
   2. 底部切到 `配置` -> 右上角 `+` -> 粘贴 **`Shadowrocket 分流规则远程配置` (`/shadowrocket.conf`)** -> 点击该配置选“使用配置”，即可获得完整的国内视频/网页直连与去广告分流。
 
 ---
 
 ## 🛠️ 常用运维与多用户管理命令
 
-所有操作均可通过全局命令 `sbx`（或 `/root/sing-box/` 下对应脚本）完成：
+所有操作均可在**服务器任意目录下**直接通过全局命令 `dcx`（或 `/root/sing-box/` 下对应脚本）完成：
 
 ```bash
-sbx                     # 一键查看所有活跃用户的订阅链接、节点链接与配置目录
-sbx qr                  # 查看订阅信息并打印终端二维码
-sbx add alice           # 新增一个独立用户 alice (生成独立密码/UUID/专属订阅Token，支持多设备隔离)
-sbx show alice --qr     # 单独查看用户 alice 的订阅与二维码
-sbx list                # 列出所有用户状态
-sbx revoke alice        # 吊销用户 alice (立即踢出连接并作废其订阅链接)
-sbx delete alice        # 永久删除用户 alice
-sbx regen               # 修改 /etc/sing-box/deploy.env 后重新渲染服务端与全量订阅配置
-sbx status              # 查看服务运行状态、监听端口与证书有效期
-sbx health              # 运行全量健康自检并生成 TEST_REPORT.md
-sbx update              # 检查并安全升级官方最新稳定版 sing-box (失败自动回滚)
-sbx uninstall           # 自动备份并安全卸载清理 sing-box 服务
+dcx                     # 一键查看所有活跃用户的订阅链接、节点链接与配置目录 (无需进入目录)
+dcx qr                  # 查看订阅信息并打印终端二维码
+dcx add alice           # 新增一个独立用户 alice (生成独立密码/UUID/专属订阅Token，支持多设备隔离)
+dcx show alice --qr     # 单独查看用户 alice 的订阅与二维码
+dcx list                # 列出所有用户状态
+dcx revoke alice        # 吊销用户 alice (立即踢出连接并作废其订阅链接)
+dcx delete alice        # 永久删除用户 alice
+dcx regen               # 修改 /etc/sing-box/deploy.env 后重新渲染服务端与全量订阅配置
+dcx status              # 查看服务运行状态、监听端口与证书有效期
+dcx health              # 运行全量健康自检并生成 TEST_REPORT.md
+dcx check               # 校验客户端与服务端配置合法性
+dcx update              # 检查并安全升级官方最新稳定版 sing-box (失败自动回滚)
+dcx uninstall           # 自动备份并安全卸载清理 sing-box 服务
 ```
 
 ### 无人值守（非交互）一键安装示例

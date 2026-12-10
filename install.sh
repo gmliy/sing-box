@@ -528,13 +528,15 @@ main() {
       sbx_warn "指定的证书文件不存在: $custom_cert_path 或 $custom_key_path"
     fi
   elif [[ "$cert_method" == "http" ]]; then
-    if systemctl is-active --quiet nginx.service 2>/dev/null && ss -tlpn 2>/dev/null | grep -qE ':80\b.*"nginx"'; then
+    local ss80_out
+    ss80_out="$(ss -tlpn 2>/dev/null || true)"
+    if systemctl is-active --quiet nginx.service 2>/dev/null && grep -qE ':80\b.*"nginx"' <<< "$ss80_out"; then
       sbx_info "检测到本机运行 Nginx，正在使用 Certbot Nginx 插件申请证书 ($SBX_DOMAIN)..."
       sbx_safe_apt_install python3-certbot-nginx >/dev/null 2>&1 || apt-get install -y --no-install-recommends python3-certbot-nginx >/dev/null 2>&1 || true
       if certbot certonly --nginx -d "$SBX_DOMAIN" --non-interactive --agree-tos "${email_args[@]}"; then
         RENEWED_LINEAGE="$le_live" /etc/letsencrypt/renewal-hooks/deploy/sing-box-deploy-cert.sh
       fi
-    elif ! ss -tlpn 2>/dev/null | grep -qE ':80\b'; then
+    elif ! grep -qE ':80\b' <<< "$ss80_out"; then
       sbx_info "80 端口空闲，正在使用 Certbot Standalone 模式申请证书 ($SBX_DOMAIN)..."
       if certbot certonly --standalone --preferred-challenges http -d "$SBX_DOMAIN" --non-interactive --agree-tos "${email_args[@]}"; then
         RENEWED_LINEAGE="$le_live" /etc/letsencrypt/renewal-hooks/deploy/sing-box-deploy-cert.sh
@@ -568,7 +570,7 @@ main() {
         else
           sbx_warn "Certbot Cloudflare DNS-01 申请失败; Hysteria2 / AnyTLS / TUIC / HTTPS 订阅将暂时禁用。"
         fi
-      elif [[ "$dns_status" == "PASS" ]] && ! ss -tlpn 2>/dev/null | grep -qE ':80\b'; then
+      elif [[ "$dns_status" == "PASS" ]] && ! grep -qE ':80\b' <<< "$(ss -tlpn 2>/dev/null || true)"; then
         sbx_info "未提供 Cloudflare Token 但 80 端口空闲且 DNS 已生效，自动回退 HTTP Standalone 模式申请证书..."
         if certbot certonly --standalone --preferred-challenges http -d "$SBX_DOMAIN" --non-interactive --agree-tos "${email_args[@]}"; then
           RENEWED_LINEAGE="$le_live" /etc/letsencrypt/renewal-hooks/deploy/sing-box-deploy-cert.sh
@@ -593,11 +595,12 @@ main() {
   sbx_render_config "$SBX_STATE_FILE" "$SBX_CONFIG_FILE" "$en_reality" "$en_hy2" "$en_ss" "$en_socks" "$en_anytls" "$en_tuic"
   "$SBX_CORE_BIN" check -c "$SBX_CONFIG_FILE"
 
-  # Install templates, global 'sbx' shortcut & systemd units
+  # Install templates, global 'dcx' shortcut & systemd units
   install -m 755 "${SCRIPT_DIR}/templates/sub-server.py" /opt/sing-box/sub-server.py
-  if [[ -f "${SCRIPT_DIR}/templates/sbx.sh" ]]; then
-    sed "s|^SBX_REPO_DIR=.*|SBX_REPO_DIR=\"\${SBX_REPO_DIR:-${SCRIPT_DIR}}\"|" "${SCRIPT_DIR}/templates/sbx.sh" > /usr/local/bin/sbx
-    chmod 755 /usr/local/bin/sbx
+  if [[ -f "${SCRIPT_DIR}/templates/dcx.sh" ]]; then
+    sed "s|^SBX_REPO_DIR=.*|SBX_REPO_DIR=\"\${SBX_REPO_DIR:-${SCRIPT_DIR}}\"|" "${SCRIPT_DIR}/templates/dcx.sh" > /usr/local/bin/dcx
+    chmod 755 /usr/local/bin/dcx
+    rm -f /usr/local/bin/sbx
   fi
   install -m 644 "${SCRIPT_DIR}/templates/singbox.service" /etc/systemd/system/sing-box.service
   install -m 644 "${SCRIPT_DIR}/templates/singbox-sub.service" /etc/systemd/system/sing-box-sub.service
@@ -635,7 +638,7 @@ main() {
 
   # UFW / Cloud Security Group check
   local ufw_note="inactive or not installed"
-  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  if command -v ufw >/dev/null 2>&1 && grep -q "Status: active" <<< "$(ufw status 2>/dev/null || true)"; then
     ufw_note="ACTIVE - manually allow TCP+UDP $SBX_REALITY_PORT, TCP+UDP $SBX_SS_PORT, TCP $SBX_SOCKS_PORT (restrict IP), TCP $SBX_SUB_PORT, TCP $SBX_ANYTLS_PORT, UDP $SBX_HY2_PORT, UDP $SBX_TUIC_PORT"
   fi
 

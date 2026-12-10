@@ -40,7 +40,7 @@ main() {
   echo "  - $SBX_CLIENTS_DIR"
   echo "  - $SBX_SUB_DIR"
   echo "  - /etc/letsencrypt/renewal-hooks/deploy/sing-box-deploy-cert.sh"
-  echo "  - /usr/local/bin/sbx"
+  echo "  - /usr/local/bin/dcx"
   echo "  - /etc/networkd-dispatcher/routable.d/50-sing-box-fq"
   echo "  - /etc/sysctl.d/99-sing-box.conf"
   echo "Will PRESERVE by default:"
@@ -77,7 +77,7 @@ main() {
 
   rm -f /etc/systemd/system/sing-box.service /etc/systemd/system/sing-box-sub.service
   rm -f /etc/letsencrypt/renewal-hooks/deploy/sing-box-deploy-cert.sh
-  rm -f /usr/local/bin/sbx /etc/networkd-dispatcher/routable.d/50-sing-box-fq /etc/sysctl.d/99-sing-box.conf /etc/sing-box/node_prefix.cache
+  rm -f /usr/local/bin/dcx /usr/local/bin/sbx /etc/networkd-dispatcher/routable.d/50-sing-box-fq /etc/sysctl.d/99-sing-box.conf /etc/sing-box/node_prefix.cache
   if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload
   fi

@@ -289,7 +289,7 @@ cmd_show() {
       show_one_client "$n" "$qr_flag"
     done
   fi
-  echo "💡 提示: 随时输入命令 'sbx' (或 'bash ${SCRIPT_DIR}/clients.sh show') 一键查看以上订阅信息；输入 'sbx qr' 打印二维码。"
+  echo "💡 提示: 在任意目录下输入命令 'dcx' 即可一键查看以上订阅信息；输入 'dcx qr' 打印二维码。"
 }
 
 cmd_revoke() {
