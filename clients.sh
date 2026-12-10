@@ -20,6 +20,7 @@ Commands:
   delete <name>       永久删除指定客户端记录及文件
   regen               重新生成服务端配置与所有活跃用户的三端订阅文件
   socks [on|off]      一键开启 / 关闭 SOCKS5 入站并立即生效 (不带参数查看当前状态)
+  ipv6 [on|off]       一键开启 / 关闭通用 Base64 订阅附带 IPv6 节点 (不带参数查看当前状态)
   check               校验客户端状态与服务端配置合法性
 EOF
 }
@@ -463,6 +464,56 @@ cmd_socks() {
   esac
 }
 
+cmd_ipv6() {
+  local action="${1:-status}"
+  local hy2_en anytls_en tuic_en sub_en detected_v6
+  hy2_en="$(hy2_is_enabled)"
+  anytls_en="$(anytls_is_enabled)"
+  tuic_en="$(tuic_is_enabled)"
+  sub_en="$SBX_ENABLE_SUB"
+  if ! sbx_certs_valid; then
+    sub_en=0
+  fi
+  detected_v6="$(sbx_detect_server_ipv6 "$SBX_DOMAIN")"
+
+  case "${action,,}" in
+    on|open|enable|1)
+      SBX_SUB_BASE64_IPV6=1
+      export SBX_SUB_BASE64_IPV6
+      sbx_save_env
+      sbx_generate_client_artifacts "$SBX_STATE_FILE" "$SBX_CLIENTS_DIR" "$SBX_SUB_DIR" "$SBX_DOMAIN" "$hy2_en" "$SBX_ENABLE_SS" "$SBX_ENABLE_SOCKS" "$sub_en" "$anytls_en" "$tuic_en"
+      if [[ -n "$detected_v6" ]]; then
+        echo "✅ 通用 Base64 订阅已开启 IPv6 节点导出（小火箭等客户端刷新订阅即可看到 -IPv6 节点）。"
+      else
+        echo "⚠️ 已开启 SBX_SUB_BASE64_IPV6=1，但当前未检测到服务器公网 IPv6 地址（未生成 -IPv6 节点）。"
+      fi
+      ;;
+    off|close|disable|0)
+      SBX_SUB_BASE64_IPV6=0
+      export SBX_SUB_BASE64_IPV6
+      sbx_save_env
+      sbx_generate_client_artifacts "$SBX_STATE_FILE" "$SBX_CLIENTS_DIR" "$SBX_SUB_DIR" "$SBX_DOMAIN" "$hy2_en" "$SBX_ENABLE_SS" "$SBX_ENABLE_SOCKS" "$sub_en" "$anytls_en" "$tuic_en"
+      echo "✅ 通用 Base64 订阅已关闭 IPv6 节点导出，仅保留 IPv4 主力节点（小火箭刷新订阅生效；Clash / sing-box 独立 IPv6 分组不受影响）。"
+      ;;
+    status)
+      if [[ "${SBX_SUB_BASE64_IPV6:-0}" == "1" ]]; then
+        echo "当前通用 Base64 订阅 IPv6 节点导出: 已开启"
+      else
+        echo "当前通用 Base64 订阅 IPv6 节点导出: 已关闭 (默认仅导出 IPv4)"
+      fi
+      if [[ -n "$detected_v6" ]]; then
+        echo "服务器 IPv6 检测: 已检测到公网 IPv6"
+      else
+        echo "服务器 IPv6 检测: 未检测到公网 IPv6"
+      fi
+      echo "💡 一键开启: dcx ipv6 on   |   一键关闭: dcx ipv6 off"
+      ;;
+    *)
+      sbx_die "用法: dcx ipv6 [on|off|status]"
+      ;;
+  esac
+}
+
 cmd_check() {
   local active_count
   active_count="$(jq '[.clients[] | select(.status == "active")] | length' "$SBX_STATE_FILE")"
@@ -494,6 +545,7 @@ main() {
     delete) cmd_delete "$@" ;;
     regen) cmd_regen ;;
     socks|socks5) cmd_socks "$@" ;;
+    ipv6|ipv6-sub) cmd_ipv6 "$@" ;;
     check) cmd_check ;;
     *) usage; exit 1 ;;
   esac
