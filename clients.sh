@@ -366,27 +366,22 @@ cmd_delete() {
 }
 
 cmd_regen() {
-  local reality_en hy2_en sub_en anytls_en tuic_en tmp_cfg
-  reality_en="$(reality_is_enabled)"
-  hy2_en="$(hy2_is_enabled)"
-  anytls_en="$(anytls_is_enabled)"
-  tuic_en="$(tuic_is_enabled)"
-  sub_en="$SBX_ENABLE_SUB"
-  if ! sbx_certs_valid; then
-    sub_en=0
+  local b_state b_cfg
+  b_state="$(mktemp)"
+  b_cfg="$(mktemp)"
+  cp "$SBX_STATE_FILE" "$b_state"
+  [[ -f "$SBX_CONFIG_FILE" ]] && cp "$SBX_CONFIG_FILE" "$b_cfg"
+  if ! apply_and_reload_or_rollback "$b_state" "$b_cfg"; then
+    rm -f "$b_state" "$b_cfg"
+    sbx_die "Failed to regenerate server config; rolled back."
   fi
-  tmp_cfg="$(mktemp)"
-  if sbx_render_config "$SBX_STATE_FILE" "$tmp_cfg" "$reality_en" "$hy2_en" "$SBX_ENABLE_SS" "$SBX_ENABLE_SOCKS" "$anytls_en" "$tuic_en"; then
-    if [[ ! -x "$SBX_CORE_BIN" ]] || "$SBX_CORE_BIN" check -c "$tmp_cfg" >/dev/null 2>&1; then
-      install -m 640 -o root -g "$SBX_SYSTEM_USER" "$tmp_cfg" "$SBX_CONFIG_FILE" 2>/dev/null || cp "$tmp_cfg" "$SBX_CONFIG_FILE"
-    else
-      rm -f "$tmp_cfg"
-      sbx_die "Rendered server config failed sing-box check; aborted."
-    fi
-  fi
-  rm -f "$tmp_cfg"
-  sbx_generate_client_artifacts "$SBX_STATE_FILE" "$SBX_CLIENTS_DIR" "$SBX_SUB_DIR" "$SBX_DOMAIN" "$hy2_en" "$SBX_ENABLE_SS" "$SBX_ENABLE_SOCKS" "$sub_en" "$anytls_en" "$tuic_en"
+  rm -f "$b_state" "$b_cfg"
   echo "Server config, client files, and subscription payloads regenerated."
+  if [[ "$SBX_CONFIG_FILE" == "/etc/sing-box/config.json" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet sing-box.service 2>/dev/null; then
+    echo "Service reloaded/restarted to apply the new config."
+  else
+    echo "NOTE: sing-box service is not running; start it to apply the new config."
+  fi
   echo "NOTICE: 含连接凭据，勿公开 (Contains connection credentials - DO NOT SHARE PUBLICLY)"
 }
 
