@@ -26,7 +26,9 @@ sbx_log() {
   local level="$1"
   shift
   local msg="$*"
-  local line="[$(sbx_ts)] [$level] $msg"
+  local ts line
+  ts="$(sbx_ts)"
+  line="[${ts}] [$level] $msg"
   echo "$line" >&2
   if [[ -d "$SBX_LOG_DIR" && -w "$SBX_LOG_DIR" ]]; then
     echo "$line" >> "${SBX_LOG_DIR}/deploy.log" 2>/dev/null || true
@@ -925,13 +927,12 @@ PYEOF
     tuic_pass="$(jq -r --arg n "$name" '.clients[] | select(.name == $n) | .tuic_password' "$state_file")"
     sub_token="$(jq -r --arg n "$name" '.clients[] | select(.name == $n) | .sub_token' "$state_file")"
 
-    local enc_vless enc_hy2 enc_ss enc_anytls enc_tuic enc_ss_cred enc_hy2_pass enc_anytls_pass enc_tuic_pass enc_socks_user enc_socks_pass
+    local enc_vless enc_hy2 enc_ss enc_anytls enc_tuic enc_hy2_pass enc_anytls_pass enc_tuic_pass enc_socks_user enc_socks_pass
     enc_vless="$(sbx_urlencode "$tag_vless")"
     enc_hy2="$(sbx_urlencode "$tag_hy2")"
     enc_ss="$(sbx_urlencode "$tag_ss")"
     enc_anytls="$(sbx_urlencode "$tag_anytls")"
     enc_tuic="$(sbx_urlencode "$tag_tuic")"
-    enc_ss_cred="$(sbx_urlencode "${ss_server_psk}:${ss_psk}")"
     enc_hy2_pass="$(sbx_urlencode "$hy2_pass")"
     enc_anytls_pass="$(sbx_urlencode "$anytls_pass")"
     enc_tuic_pass="$(sbx_urlencode "$tuic_pass")"
