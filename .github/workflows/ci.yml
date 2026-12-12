@@ -27,4 +27,4 @@ jobs:
 
       - name: Run offline test suite
         run: |
-          bash tests/run-tests.sh
+          sudo bash tests/run-tests.sh
