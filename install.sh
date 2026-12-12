@@ -94,14 +94,17 @@ apply_kernel_tuning() {
       echo "net.ipv4.tcp_keepalive_intvl = 15"
       echo "net.ipv4.tcp_keepalive_probes = 4"
       echo "net.ipv4.tcp_fin_timeout = 15"
-      echo "net.ipv4.tcp_rmem = 4096 87380 8388608"
-      echo "net.ipv4.tcp_wmem = 4096 65536 8388608"
+      echo "net.ipv4.tcp_rmem = 4096 87380 16777216"
+      echo "net.ipv4.tcp_wmem = 4096 65536 16777216"
+      echo "vm.swappiness = 10"
     fi
     if [[ "${SBX_ENABLE_UDP_BUF:-1}" == "1" ]]; then
       echo "net.core.rmem_default = 262144"
       echo "net.core.wmem_default = 262144"
-      echo "net.core.rmem_max = 8388608"
-      echo "net.core.wmem_max = 8388608"
+      echo "net.core.rmem_max = 16777216"
+      echo "net.core.wmem_max = 16777216"
+      echo "net.ipv4.udp_rmem_min = 16384"
+      echo "net.ipv4.udp_wmem_min = 16384"
       echo "net.ipv4.udp_mem = 196608 262144 393216"
       echo "net.core.netdev_max_backlog = 16384"
       echo "net.core.somaxconn = 8192"
@@ -604,9 +607,17 @@ main() {
   fi
   install -m 644 "${SCRIPT_DIR}/templates/singbox.service" /etc/systemd/system/sing-box.service
   install -m 644 "${SCRIPT_DIR}/templates/singbox-sub.service" /etc/systemd/system/sing-box-sub.service
+  if [[ -f "${SCRIPT_DIR}/templates/singbox-update.service" && -f "${SCRIPT_DIR}/templates/singbox-update.timer" ]]; then
+    sed "s|^ExecStart=.*|ExecStart=${SCRIPT_DIR}/update.sh|" "${SCRIPT_DIR}/templates/singbox-update.service" > /etc/systemd/system/sing-box-update.service
+    chmod 644 /etc/systemd/system/sing-box-update.service
+    install -m 644 "${SCRIPT_DIR}/templates/singbox-update.timer" /etc/systemd/system/sing-box-update.timer
+  fi
   systemctl daemon-reload
   systemctl enable --now sing-box.service
   systemctl restart sing-box.service
+  if [[ -f /etc/systemd/system/sing-box-update.timer ]]; then
+    systemctl enable --now sing-box-update.timer 2>/dev/null || true
+  fi
 
   if [[ "$en_sub" == "1" ]]; then
     systemctl enable --now sing-box-sub.service

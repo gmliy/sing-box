@@ -218,8 +218,8 @@ assert_eq "ipv4_only" "$(jq -r '.dns.strategy' "${CLIENTS_TEST}/alice/singbox.js
 assert_eq "true" "$(jq -r '.dns.optimistic' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON enables 1.14+ optimistic DNS caching"
 assert_eq "true" "$(jq -r '.experimental.cache_file.store_dns' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON enables 1.14+ store_dns persistence"
 assert_eq "127.0.0.1:9090" "$(jq -r '.experimental.clash_api.external_controller' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON enables local clash_api controller"
-assert_eq "22" "$(jq '.route.rule_set | length' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON includes 22 official .srs rule_sets (with apple@cn & icloud@cn)"
-assert_true "Client JSON uses official GitHub raw URLs for .srs" jq -e '[.route.rule_set[].url | startswith("https://raw.githubusercontent.com/SagerNet/")] | all' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
+assert_eq "23" "$(jq '.route.rule_set | length' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON includes 23 official .srs rule_sets (with apple@cn, icloud@cn & geoip-telegram)"
+assert_true "Client JSON uses official GitHub raw URLs for .srs" jq -e '[.route.rule_set[].url | (startswith("https://raw.githubusercontent.com/SagerNet/") or startswith("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/"))] | all' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
 assert_true "Client JSON includes adblock reject rule" jq -e '.route.rules[] | select(.rule_set=="geosite-category-ads-all" and .action=="reject")' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
 assert_true "Client JSON routes AI services to ai group" jq -e '.route.rules[] | select((.rule_set | index("geosite-anthropic")) and .outbound=="ai")' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
 assert_true "Client JSON routes streaming to media group" jq -e '.route.rules[] | select((.rule_set | index("geosite-youtube")) and .outbound=="media")' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
@@ -228,6 +228,8 @@ assert_eq "proxy-http" "$(jq -r '.route.default_http_client' "${CLIENTS_TEST}/al
 assert_false "Client JSON omits deprecated download_detour" grep -qF "download_detour" "${CLIENTS_TEST}/alice/singbox.json"
 assert_true "Client JSON AnyTLS outbound sets ALPN" jq -e '.outbounds[] | select(.type=="anytls" and .tls.alpn==["h2","http/1.1"])' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
 assert_true "Client JSON Hysteria2 outbound omits up_mbps/down_mbps by default" jq -e '.outbounds[] | select(.type=="hysteria2") | (has("up_mbps") | not) and (has("down_mbps") | not)' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
+assert_eq "true" "$(jq -r '.inbounds[] | select(.type=="tun") | .strict_route' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON enables tun strict_route"
+assert_true "Client JSON routes geoip-telegram to proxy" jq -e '.route.rules[] | select(.rule_set=="geoip-telegram" and .outbound=="proxy")' "${CLIENTS_TEST}/alice/singbox.json" >/dev/null
 assert_eq "true" "$(jq -r '.dns.reverse_mapping' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON enables dns.reverse_mapping"
 assert_eq "3" "$(jq '.dns.servers | length' "${CLIENTS_TEST}/alice/singbox.json")" "Client JSON removes unused backup DNS servers"
 assert_true "Clash YAML uses IP-based DoH 8.8.8.8 instead of dns.google" python3 -c '
@@ -257,15 +259,16 @@ assert "DOMAIN-SUFFIX,cursor.com,AI" in txt and "DOMAIN-SUFFIX,spotify.com,Media
 assert "DOMAIN-SUFFIX,windowsupdate.com,DIRECT" in txt and "+.weixin.qq.com" in txt
 assert "GEOSITE,anthropic,AI" in txt and "GEOSITE,google-gemini,AI" in txt
 assert "+.bilivideo.com" in txt and "+.acgvideo.com" in txt and "+.xhscdn.com" in txt
-assert txt.index("GEOSITE,openai,AI") < txt.index("GEOIP,CN,DIRECT")
+assert txt.index("GEOSITE,openai,AI") < txt.index("GEOIP,TELEGRAM,Proxy,no-resolve") < txt.index("GEOIP,CN,DIRECT")
 assert "Tokyo-VLESS-Reality" in txt and "Tokyo-Hysteria2" in txt and "Tokyo-AnyTLS" in txt and "Tokyo-TUIC" in txt
 ' "${CLIENTS_TEST}/alice/clash.yaml"
 
-assert_true "Shadowrocket conf contains ChinaDomain.list, foreign rules before GEOIP,CN,DIRECT, FINAL,PROXY" python3 -c '
+assert_true "Shadowrocket conf contains ChinaMax_Domain.list, ChinaIPs.list, foreign rules before GEOIP,CN,DIRECT, FINAL,PROXY" python3 -c '
 import sys
 txt = open(sys.argv[1]).read()
 assert "[General]" in txt and "[Rule]" in txt
-assert "ChinaDomain.list,DIRECT" in txt
+assert "ChinaMax_Domain.list,DIRECT" in txt
+assert "ChinaIPs.list,DIRECT" in txt
 assert "GEOIP,CN,DIRECT" in txt and "FINAL,PROXY" in txt
 assert txt.index("DOMAIN-SUFFIX,openai.com,PROXY") < txt.index("GEOIP,CN,DIRECT")
 assert "DOMAIN,test.example.com,DIRECT" in txt

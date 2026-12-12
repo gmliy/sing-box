@@ -61,12 +61,14 @@ main() {
 
   local cur_ver
   cur_ver="$(cat /opt/sing-box/VERSION 2>/dev/null || "$SBX_CORE_BIN" version 2>/dev/null | awk 'NR==1{print $3}' || echo "unknown")"
-
-  local backup_archive
-  backup_archive="$("${SCRIPT_DIR}/backup.sh" "pre-update")"
-  sbx_info "Pre-update backup: $backup_archive"
+  if [[ "$cur_ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    cur_ver="v${cur_ver}"
+  fi
 
   if [[ "$test_rollback" == "1" ]]; then
+    local backup_archive
+    backup_archive="$("${SCRIPT_DIR}/backup.sh" "pre-update")"
+    sbx_info "Pre-update backup: $backup_archive"
     sbx_info "Running --test-rollback simulation..."
     local orig_bin
     orig_bin="$(mktemp)"
@@ -102,6 +104,10 @@ main() {
     return 0
   fi
 
+  local backup_archive
+  backup_archive="$("${SCRIPT_DIR}/backup.sh" "pre-update")"
+  sbx_info "Pre-update backup: $backup_archive"
+
   local tmpdir
   tmpdir="$(mktemp -d)"
   trap 'rm -rf "$tmpdir"' RETURN
@@ -136,7 +142,16 @@ main() {
   echo "$actual_sha" > /opt/sing-box/SHA256
 
   if command -v systemctl >/dev/null 2>&1; then
-    if ! systemctl restart sing-box.service || ! systemctl is-active --quiet sing-box.service; then
+    local restart_ok=1
+    if ! systemctl restart sing-box.service; then
+      restart_ok=0
+    else
+      sleep 2
+      if ! systemctl is-active --quiet sing-box.service; then
+        restart_ok=0
+      fi
+    fi
+    if [[ "$restart_ok" != "1" ]]; then
       sbx_err "Service failed to start with $tag; rolling back to $cur_ver..."
       install -m 755 "$prev_bin" "$SBX_CORE_BIN"
       echo "$cur_ver" > /opt/sing-box/VERSION

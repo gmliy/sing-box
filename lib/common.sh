@@ -1296,7 +1296,7 @@ PYEOF
             address: ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
             mtu: 1400,
             auto_route: true,
-            strict_route: false
+            strict_route: true
           },
           {
             type: "mixed",
@@ -1747,6 +1747,13 @@ PYEOF
                 format: "binary",
                 url: "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-telegram.srs",
                 update_interval: "24h"
+              },
+              {
+                tag: "geoip-telegram",
+                type: "remote",
+                format: "binary",
+                url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/telegram.srs",
+                update_interval: "24h"
               }
             ]
           ),
@@ -1884,6 +1891,10 @@ PYEOF
               },
               {
                 rule_set: "geosite-geolocation-!cn",
+                outbound: "proxy"
+              },
+              {
+                rule_set: "geoip-telegram",
                 outbound: "proxy"
               },
               {
@@ -2428,6 +2439,7 @@ lines.extend([
     "  - GEOSITE,reddit,Proxy",
     "  - GEOSITE,telegram,Proxy",
     "  - GEOSITE,geolocation-!cn,Proxy",
+    "  - GEOIP,TELEGRAM,Proxy,no-resolve",
     "  - GEOIP,CN,DIRECT",
     "  - MATCH,Proxy",
     "",
@@ -2459,8 +2471,7 @@ DOMAIN,${SBX_DOMAIN},DIRECT
 SREOF
     if [[ "${SBX_ENABLE_ADBLOCK:-1}" == "1" ]]; then
       cat >> "${cdir}/shadowrocket.conf" <<'SREOF'
-RULE-SET,https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/BanAD.list,REJECT
-RULE-SET,https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/BanProgramAD.list,REJECT
+RULE-SET,https://testingcf.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Shadowrocket/Advertising/Advertising.list,REJECT
 SREOF
     fi
     cat >> "${cdir}/shadowrocket.conf" <<'SREOF'
@@ -2486,7 +2497,7 @@ DOMAIN-SUFFIX,download.microsoft.com,DIRECT
 DOMAIN-SUFFIX,download.visualstudio.microsoft.com,DIRECT
 DOMAIN-SUFFIX,visualstudio.microsoft.com,DIRECT
 DOMAIN-SUFFIX,officecdn.microsoft.com.edgesuite.net,DIRECT
-RULE-SET,https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/ChinaDomain.list,DIRECT
+RULE-SET,https://testingcf.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Shadowrocket/ChinaMax/ChinaMax_Domain.list,DIRECT
 DOMAIN-SUFFIX,baidupcs.com,DIRECT
 DOMAIN-SUFFIX,aliyundrive.com,DIRECT
 DOMAIN-SUFFIX,alipan.com,DIRECT
@@ -2593,7 +2604,7 @@ DOMAIN-SUFFIX,nflxvideo.net,PROXY
 DOMAIN-SUFFIX,tiktok.com,PROXY
 DOMAIN-SUFFIX,t.me,PROXY
 DOMAIN-SUFFIX,telegram.org,PROXY
-RULE-SET,https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/ChinaCompanyIp.list,DIRECT
+RULE-SET,https://testingcf.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Shadowrocket/ChinaIPs/ChinaIPs.list,DIRECT
 GEOIP,CN,DIRECT
 FINAL,PROXY
 SREOF

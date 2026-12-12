@@ -1,0 +1,8 @@
+[Unit]
+Description=Auto-update sing-box core to latest stable release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/sing-box/update.sh
